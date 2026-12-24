@@ -6,7 +6,6 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::ExitCode;
 
 use crate::cli::{Cli, Command};
 use crate::shell::{self, Shell};
@@ -16,15 +15,11 @@ use crate::{git, path};
 const PATH_SGR: &str = "1;36";
 const GIT_SGR: &str = "35";
 
-/// Runs the parsed command. The exit code is always success. A shell hook has
-/// nothing useful to do with a failure, and a nonzero status would show up in
-/// the next `$?`.
-pub fn run(cli: Cli) -> ExitCode {
+pub fn run(cli: Cli) {
     match cli.command {
         Command::Init { shell } => print!("{}", shell.snippet()),
         Command::Prompt { shell } => print!("{}", prompt(shell)),
     }
-    ExitCode::SUCCESS
 }
 
 /// The full prompt line: identity, path, optional git span, one trailing space.

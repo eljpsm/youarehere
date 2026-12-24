@@ -20,28 +20,12 @@ pub fn current() -> Option<Current> {
     let physical = env::current_dir().ok()?;
     // PWD is inherited, so it can be stale or belong to another directory
     // entirely. It is only trusted after it checks out against the syscall.
-    if let Some(pwd) = env::var_os("PWD").map(PathBuf::from) {
-        if pwd.is_absolute() && same_dir(&pwd, &physical) {
-            return Some(Current {
-                physical,
-                logical: pwd,
-            });
-        }
-    }
-    Some(Current {
-        logical: physical.clone(),
-        physical,
-    })
-}
-
-/// Two paths name the same directory when their canonical forms agree.
-/// An unreadable path is not a match. A wrong no only loses the symlink
-/// spelling. A wrong yes displays a directory you are not in.
-fn same_dir(a: &Path, b: &Path) -> bool {
-    match (fs::canonicalize(a), fs::canonicalize(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
+    let logical = env::var_os("PWD")
+        .map(PathBuf::from)
+        .filter(|pwd| pwd.is_absolute())
+        .filter(|pwd| fs::canonicalize(pwd).is_ok_and(|pwd| pwd == physical))
+        .unwrap_or_else(|| physical.clone());
+    Some(Current { physical, logical })
 }
 
 /// Render with the home directory abbreviated to ~. The prefix match works

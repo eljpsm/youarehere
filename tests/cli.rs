@@ -417,13 +417,8 @@ fn the_zsh_dialect_wraps_colors_in_width_markers() {
 fn pwd_wins_when_it_names_the_current_directory() {
     let tree = TempTree::new("pwd");
     std::fs::create_dir_all(tree.root.path().join("real")).unwrap();
-    #[cfg(unix)]
     std::os::unix::fs::symlink(tree.root.path().join("real"), tree.root.path().join("link"))
         .unwrap();
-    // Nothing to test without symlinks. The early return keeps the test off
-    // non-unix rather than the whole file.
-    #[cfg(not(unix))]
-    return;
 
     let output = tree
         .cmd("real", &["prompt"])
@@ -477,14 +472,11 @@ fn git_discovery_uses_the_physical_path() {
     let tree = TempTree::new("physical-git");
     tree.repo("repo");
     std::fs::create_dir_all(tree.root.path().join("repo/sub")).unwrap();
-    #[cfg(unix)]
     std::os::unix::fs::symlink(
         tree.root.path().join("repo/sub"),
         tree.root.path().join("link"),
     )
     .unwrap();
-    #[cfg(not(unix))]
-    return;
 
     let output = tree
         .cmd("repo/sub", &["prompt"])
