@@ -8,7 +8,7 @@
 //! environment, so they are order independent and safe to run in parallel.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use tempfile::TempDir;
 
@@ -468,13 +468,48 @@ fn a_missing_hostname_uses_the_system_hostname() {
     );
 }
 
+// Only the shell itself can tell whether its snippet works. The cd comes after
+// init, so a prompt drawn once and frozen fails. The directory is named like a
+// command, which must show and not run.
 #[test]
-fn init_prints_a_snippet_for_each_shell() {
-    let tree = TempTree::new("init");
-    for shell in ["bash", "zsh", "fish"] {
-        let output = tree.run(".", &["init", shell]);
-        assert_eq!(code(&output), 0);
-        assert!(stdout(&output).contains(&format!("youarehere prompt --shell {shell}")));
+fn each_snippet_draws_the_prompt_in_its_shell() {
+    let tree = TempTree::new("snippets");
+    tree.repo("$(id)");
+    let bin = Path::new(env!("CARGO_BIN_EXE_youarehere"))
+        .parent()
+        .unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+
+    for (shell, script) in [
+        (
+            "bash",
+            r#"eval "$(youarehere init bash)"; cd '$(id)'; printf %s "${PS1@P}""#,
+        ),
+        (
+            "zsh",
+            r#"eval "$(youarehere init zsh)"; cd '$(id)'; $precmd_functions; print -Pn "$PROMPT""#,
+        ),
+        (
+            "fish",
+            "youarehere init fish | source; cd '$(id)'; fish_prompt",
+        ),
+    ] {
+        let output = Command::new(shell)
+            .args(["-c", script])
+            .current_dir(tree.root.path())
+            .env_clear()
+            .env("PATH", &path)
+            .env("HOME", tree.root.path())
+            .env("HOSTNAME", "host")
+            .env("NO_COLOR", "1")
+            .output()
+            .expect(shell);
+
+        let prompt = stdout(&output);
+        assert!(
+            prompt.ends_with("@host ~/$(id) (main) "),
+            "{shell}: {prompt:?}"
+        );
     }
 }
 
