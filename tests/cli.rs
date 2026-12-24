@@ -470,7 +470,7 @@ fn a_missing_hostname_uses_the_system_hostname() {
 
 // Only the shell itself can tell whether its snippet works. The cd comes after
 // init, so a prompt drawn once and frozen fails. The directory is named like a
-// command, which must show and not run.
+// command, which must show and not run. USER is wrong, as it is after su.
 #[test]
 fn each_snippet_draws_the_prompt_in_its_shell() {
     let tree = TempTree::new("snippets");
@@ -479,6 +479,8 @@ fn each_snippet_draws_the_prompt_in_its_shell() {
         .parent()
         .unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let id = Command::new("id").arg("-un").output().unwrap();
+    let expected = format!("{}@host ~/$(id) (main) ", stdout(&id).trim());
 
     for (shell, script) in [
         (
@@ -500,16 +502,13 @@ fn each_snippet_draws_the_prompt_in_its_shell() {
             .env_clear()
             .env("PATH", &path)
             .env("HOME", tree.root.path())
+            .env("USER", "stale")
             .env("HOSTNAME", "host")
             .env("NO_COLOR", "1")
             .output()
             .expect(shell);
 
-        let prompt = stdout(&output);
-        assert!(
-            prompt.ends_with("@host ~/$(id) (main) "),
-            "{shell}: {prompt:?}"
-        );
+        assert_eq!(stdout(&output), expected, "{shell}");
     }
 }
 
