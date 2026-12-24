@@ -126,9 +126,9 @@ fn exact_tag(start: &Path) -> Option<String> {
         .map(String::from)
 }
 
-/// Detached HEAD supports 40-character SHA-1 object IDs only.
+/// 40 characters for SHA-1, 64 for SHA-256.
 fn is_sha(s: &str) -> bool {
-    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
@@ -214,12 +214,11 @@ mod tests {
 
     #[test]
     fn a_detached_head_keeps_the_full_sha() {
-        let dir = TempDir::new().unwrap();
-        write(dir.path(), ".git/HEAD", &format!("{SHA}\n"));
-        assert_eq!(
-            info(dir.path()).unwrap().head,
-            Head::Detached(SHA.to_string())
-        );
+        for sha in [SHA.to_string(), "1".repeat(64)] {
+            let dir = TempDir::new().unwrap();
+            write(dir.path(), ".git/HEAD", &format!("{sha}\n"));
+            assert_eq!(info(dir.path()).unwrap().head, Head::Detached(sha));
+        }
     }
 
     // Dropping the whole git span beats printing a line of noise.
