@@ -45,23 +45,10 @@ impl TempTree {
     }
 
     /// A repository git itself made, with one empty commit. Needed wherever a
-    /// tag has to resolve. HOME points at the temp root throughout, so the
-    /// developer's ~/.gitconfig cannot change the result.
+    /// tag has to resolve.
     fn real_repo(&self, rel: &str) {
-        let path = self.root.path().join(rel);
-        std::fs::create_dir_all(&path).unwrap();
-        let output = Command::new("git")
-            .args(["init", "--quiet", "--initial-branch=main"])
-            .arg(&path)
-            .env("HOME", self.root.path())
-            .output()
-            .unwrap();
-        assert_eq!(
-            code(&output),
-            0,
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        std::fs::create_dir_all(self.root.path().join(rel)).unwrap();
+        self.git_ok(rel, &["init", "--quiet", "--initial-branch=main"]);
         self.commit(rel, "initial");
     }
 
@@ -84,20 +71,24 @@ impl TempTree {
         );
     }
 
-    fn git(&self, rel: &str, args: &[&str]) -> Output {
-        Command::new("git")
-            .arg("-C")
+    /// git run in `rel` with only PATH and HOME set. The developer's
+    /// ~/.gitconfig cannot change the result, and a GIT_DIR exported by a hook
+    /// cannot send these commits into the repository being pushed.
+    fn git(&self, rel: &str, args: &[&str]) -> Command {
+        let mut git = Command::new("git");
+        git.arg("-C")
             .arg(self.root.path().join(rel))
             .args(args)
-            .env("HOME", self.root.path())
-            .output()
-            .unwrap()
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", self.root.path());
+        git
     }
 
     /// git, asserting it worked. Setup failing silently would surface as a
     /// confusing assertion on the prompt text much later.
     fn git_ok(&self, rel: &str, args: &[&str]) -> Output {
-        let output = self.git(rel, args);
+        let output = self.git(rel, args).output().unwrap();
         assert_eq!(
             code(&output),
             0,
@@ -305,11 +296,8 @@ fn ten_thousand_tags_keep_the_first_exact_tag() {
     let tree = TempTree::new("many-tags");
     tree.real_repo("proj");
     let head = stdout(&tree.git_ok("proj", &["rev-parse", "HEAD"]));
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(tree.root.path().join("proj"))
-        .args(["update-ref", "--stdin"])
-        .env("HOME", tree.root.path())
+    let mut child = tree
+        .git("proj", &["update-ref", "--stdin"])
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();

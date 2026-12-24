@@ -16,6 +16,11 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 fixtures=$(mktemp -d)
 trap 'rm -rf "$fixtures"' EXIT
 
+# Commit signing or a hook in the developer's config would stop make_repo. An
+# inherited GIT_DIR would send its commits and tags into a real repository.
+export GIT_CONFIG_GLOBAL=/dev/null
+unset $(git rev-parse --local-env-vars)
+
 # Identity passed with -c so the machine running this needs none configured.
 # The empty commit gives the tags something to point at.
 make_repo() {
