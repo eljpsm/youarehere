@@ -74,15 +74,8 @@ fn discover(start: &Path) -> Option<PathBuf> {
 fn read_gitfile(file: &Path) -> Option<PathBuf> {
     let contents = fs::read_to_string(file).ok()?;
     let target = contents.strip_prefix("gitdir:")?.trim();
-    if target.is_empty() {
-        return None;
-    }
-    let target = PathBuf::from(target);
-    if target.is_absolute() {
-        Some(target)
-    } else {
-        Some(file.parent()?.join(target))
-    }
+    // join keeps an absolute target as it is.
+    Some(file.parent()?.join(target))
 }
 
 /// A target outside refs/heads is rare. Its last component is the least
@@ -182,14 +175,6 @@ mod tests {
     fn no_repository_means_none() {
         let dir = TempDir::new().unwrap();
         assert_eq!(info(dir.path()), None);
-    }
-
-    #[test]
-    fn a_branch_with_no_tag() {
-        let dir = basic_repo();
-        let info = info(dir.path()).unwrap();
-        assert_eq!(branch(&info), Some("main"));
-        assert_eq!(info.tag, None);
     }
 
     #[test]

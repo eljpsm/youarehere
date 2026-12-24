@@ -417,13 +417,8 @@ fn the_zsh_dialect_wraps_colors_in_width_markers() {
 fn pwd_wins_when_it_names_the_current_directory() {
     let tree = TempTree::new("pwd");
     std::fs::create_dir_all(tree.root.path().join("real")).unwrap();
-    #[cfg(unix)]
     std::os::unix::fs::symlink(tree.root.path().join("real"), tree.root.path().join("link"))
         .unwrap();
-    // Nothing to test without symlinks. The early return keeps the test off
-    // non-unix rather than the whole file.
-    #[cfg(not(unix))]
-    return;
 
     let output = tree
         .cmd("real", &["prompt"])
@@ -435,6 +430,40 @@ fn pwd_wins_when_it_names_the_current_directory() {
     assert_eq!(plain(&stdout(&output)), "user@host ~/link ");
 }
 
+// A program that changes directory without updating PWD leaves it stale.
+#[test]
+fn a_stale_pwd_is_ignored() {
+    let tree = TempTree::new("stale-pwd");
+    std::fs::create_dir_all(tree.root.path().join("here")).unwrap();
+    std::fs::create_dir_all(tree.root.path().join("there")).unwrap();
+
+    let output = tree
+        .cmd("here", &["prompt"])
+        .env("PWD", tree.root.path().join("there"))
+        .output()
+        .unwrap();
+
+    assert_eq!(plain(&stdout(&output)), "user@host ~/here ");
+}
+
+// As when a worktree is removed with a shell still open in it.
+#[test]
+fn a_deleted_directory_shows_a_question_mark() {
+    let tree = TempTree::new("deleted");
+
+    let output = Command::new("sh")
+        .arg("-c")
+        .arg(r#"mkdir gone && cd gone && rmdir ../gone && exec "$0" prompt"#)
+        .arg(env!("CARGO_BIN_EXE_youarehere"))
+        .current_dir(tree.root.path())
+        .env("USER", "user")
+        .env("HOSTNAME", "host")
+        .output()
+        .unwrap();
+
+    assert_eq!(plain(&stdout(&output)), "user@host ? ");
+}
+
 // The other half of the split: the display follows the link, discovery does
 // not. Walking up from ~/link would leave the repository entirely and lose
 // the branch.
@@ -443,14 +472,11 @@ fn git_discovery_uses_the_physical_path() {
     let tree = TempTree::new("physical-git");
     tree.repo("repo");
     std::fs::create_dir_all(tree.root.path().join("repo/sub")).unwrap();
-    #[cfg(unix)]
     std::os::unix::fs::symlink(
         tree.root.path().join("repo/sub"),
         tree.root.path().join("link"),
     )
     .unwrap();
-    #[cfg(not(unix))]
-    return;
 
     let output = tree
         .cmd("repo/sub", &["prompt"])

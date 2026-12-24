@@ -11,10 +11,8 @@ mod git;
 mod path;
 mod shell;
 
-use std::process::ExitCode;
-
 use clap::Parser;
 
-fn main() -> ExitCode {
-    app::run(cli::Cli::parse())
+fn main() {
+    app::run(cli::Cli::parse());
 }
