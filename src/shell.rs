@@ -47,9 +47,12 @@ impl Shell {
 /// % escapes in PROMPT unconditionally. Bash never re-scans substitution
 /// output. Fish prints verbatim.
 pub fn escape_text(shell: Option<Shell>, text: &str) -> String {
+    // A directory name can hold escape sequences and newlines. Printed raw,
+    // they would drive the terminal.
+    let text = text.replace(char::is_control, "?");
     match shell {
         Some(Shell::Zsh) => text.replace('%', "%%"),
-        _ => text.to_string(),
+        _ => text,
     }
 }
 
@@ -75,6 +78,11 @@ mod tests {
         assert_eq!(escape_text(Some(Shell::Bash), "50%"), "50%");
         assert_eq!(escape_text(Some(Shell::Fish), "50%"), "50%");
         assert_eq!(escape_text(None, "50%"), "50%");
+    }
+
+    #[test]
+    fn control_characters_become_question_marks() {
+        assert_eq!(escape_text(None, "a\x1b]0;x\x07\nb"), "a?]0;x??b");
     }
 
     #[test]
