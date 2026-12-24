@@ -487,7 +487,7 @@ fn each_snippet_draws_the_prompt_in_its_shell() {
         ),
         (
             "zsh",
-            r#"eval "$(youarehere init zsh)"; cd '$(id)'; $precmd_functions; print -Pn "$PROMPT""#,
+            r#"eval "$(youarehere init zsh)"; cd '$(id)'; print -Pn "$PROMPT""#,
         ),
         (
             "fish",

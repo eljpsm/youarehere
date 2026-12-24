@@ -24,15 +24,12 @@ impl Shell {
             // every prompt. The single quotes keep it from running at eval
             // time. Colors carry their own ignore bytes, so no \[ \] here.
             Shell::Bash => "PS1='$(youarehere prompt --shell bash)'\n",
-            // PROMPT is percent-expanded unconditionally, so the %{ %}
-            // markers work without PROMPT_SUBST. Leaving PROMPT_SUBST off
-            // keeps a $ or backtick in a directory name inert.
+            // The same shape as bash. Set once, so what a venv puts in front
+            // stays there. Zsh does not expand the output of $() again, so a
+            // $ or backtick in a directory name is inert.
             Shell::Zsh => concat!(
-                "autoload -Uz add-zsh-hook\n",
-                "__youarehere_precmd() {\n",
-                "    PROMPT=\"$(youarehere prompt --shell zsh)\"\n",
-                "}\n",
-                "add-zsh-hook precmd __youarehere_precmd\n",
+                "setopt prompt_subst\n",
+                "PROMPT='$(youarehere prompt --shell zsh)'\n",
             ),
             Shell::Fish => concat!(
                 "function fish_prompt\n",
@@ -126,10 +123,5 @@ mod tests {
                 .snippet()
                 .contains("youarehere prompt --shell fish")
         );
-    }
-
-    #[test]
-    fn the_zsh_snippet_leaves_prompt_subst_off() {
-        assert!(!Shell::Zsh.snippet().contains("PROMPT_SUBST"));
     }
 }
