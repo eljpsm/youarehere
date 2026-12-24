@@ -1,7 +1,8 @@
 //! Reads enough repository state to name HEAD without starting git.
 //!
-//! Exact tags use git when it is available. Anything unreadable or malformed
-//! degrades to less information so the prompt always renders.
+//! Exact tags and reftable repositories use git when it is available. Anything
+//! unreadable or malformed degrades to less information so the prompt always
+//! renders.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,8 +36,13 @@ pub fn info(start: &Path) -> Option<GitInfo> {
     let git_dir = discover(start)?;
     let head = fs::read_to_string(git_dir.join("HEAD")).ok()?;
     let head = head.trim();
-    let head = match head.strip_prefix("ref:") {
-        Some(target) => Head::Branch(branch_name(target.trim())?),
+    let head = match head.strip_prefix("ref:").map(str::trim) {
+        // The placeholder git leaves here when HEAD lives in a reftable.
+        Some("refs/heads/.invalid") => match git(start, &["branch", "--show-current"]) {
+            Some(branch) => Head::Branch(branch),
+            None => Head::Detached(git(start, &["rev-parse", "HEAD"])?),
+        },
+        Some(target) => Head::Branch(branch_name(target)?),
         None if is_sha(head) => Head::Detached(head.to_string()),
         None => return None,
     };
@@ -90,21 +96,18 @@ fn branch_name(target: &str) -> Option<String> {
 
 /// The first exact tag in refname order. No git means no tag.
 ///
-/// This is the one place that shells out. Tags can be loose files or packed,
-/// and a worktree shares the main repository's refs, so reading them here
-/// would mean reimplementing git's ref store. `-C start` lets git rediscover
-/// the repository and handle all of it. An inherited GIT_DIR would send it to
-/// another one.
+/// Tags can be loose files or packed, and a worktree shares the main
+/// repository's refs, so reading them here would mean reimplementing git's
+/// ref store.
 ///
 /// --sort makes the answer stable when several tags sit on HEAD, and
 /// --count=1 keeps the output one line however many there are. The scan
 /// stays inside git, which is why ten thousand tags still land inside the
 /// bench limit.
 fn exact_tag(start: &Path) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(start)
-        .args([
+    git(
+        start,
+        &[
             "for-each-ref",
             "--count=1",
             "--sort=refname",
@@ -112,7 +115,18 @@ fn exact_tag(start: &Path) -> Option<String> {
             "HEAD",
             "--format=%(refname:strip=2)",
             "refs/tags",
-        ])
+        ],
+    )
+}
+
+/// The first line git prints. None when git is missing, fails, or prints
+/// nothing. `-C start` lets git rediscover the repository. An inherited
+/// GIT_DIR would send it to another one.
+fn git(start: &Path, args: &[&str]) -> Option<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(start)
+        .args(args)
         .env_remove("GIT_DIR")
         .output()
         .ok()?;

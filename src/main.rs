@@ -2,7 +2,7 @@
 //! git branch and tag when you are in a repository.
 //!
 //! The pipeline: cli parses the subcommand, app renders the line, path finds
-//! both directory identities, git reads HEAD and asks git for exact tags, shell
+//! both directory identities, git reads HEAD and asks git for the rest, shell
 //! owns the per-shell dialects.
 
 mod app;
