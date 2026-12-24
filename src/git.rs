@@ -54,11 +54,12 @@ pub fn info(start: &Path) -> Option<GitInfo> {
 
 /// The git directory owning `start`, found by walking up to the filesystem
 /// root. No ceiling and no filesystem check, unlike git itself: the prompt
-/// crossing a mount point is cheaper than the syscalls to notice it.
+/// crossing a mount point is cheaper than the syscalls to notice it. Like
+/// git, it passes over a .git directory without a HEAD.
 fn discover(start: &Path) -> Option<PathBuf> {
     for dir in start.ancestors() {
         let dot_git = dir.join(".git");
-        if dot_git.is_dir() {
+        if dot_git.join("HEAD").is_file() {
             return Some(dot_git);
         }
         if dot_git.is_file() {
@@ -196,6 +197,14 @@ mod tests {
         let dir = basic_repo();
         let sub = dir.path().join("a/b");
         fs::create_dir_all(&sub).unwrap();
+        assert_eq!(branch(&info(&sub).unwrap()), Some("main"));
+    }
+
+    #[test]
+    fn a_git_directory_without_a_head_is_passed_over() {
+        let dir = basic_repo();
+        let sub = dir.path().join("sub");
+        fs::create_dir_all(sub.join(".git")).unwrap();
         assert_eq!(branch(&info(&sub).unwrap()), Some("main"));
     }
 
