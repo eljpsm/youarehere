@@ -326,6 +326,24 @@ fn ten_thousand_tags_keep_the_first_exact_tag() {
     );
 }
 
+// git exports GIT_DIR to what it starts in a linked worktree, such as a hook
+// or an editor. The tag must still come from the repository around you.
+#[test]
+fn an_inherited_git_dir_does_not_change_the_tag() {
+    let tree = TempTree::new("git-dir");
+    tree.real_repo("proj");
+    tree.real_repo("other");
+    tree.git_ok("other", &["tag", "v1"]);
+
+    let output = tree
+        .cmd("proj", &["prompt"])
+        .env("GIT_DIR", tree.root.path().join("other/.git"))
+        .output()
+        .unwrap();
+
+    assert_eq!(plain(&stdout(&output)), "user@host ~/proj (main) ");
+}
+
 // git is optional. An empty PATH makes the spawn fail, which is the same
 // path through the code as a machine without git installed.
 #[test]

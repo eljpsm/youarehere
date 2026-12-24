@@ -93,7 +93,8 @@ fn branch_name(target: &str) -> Option<String> {
 /// This is the one place that shells out. Tags can be loose files or packed,
 /// and a worktree shares the main repository's refs, so reading them here
 /// would mean reimplementing git's ref store. `-C start` lets git rediscover
-/// the repository and handle all of it.
+/// the repository and handle all of it. An inherited GIT_DIR would send it to
+/// another one.
 ///
 /// --sort makes the answer stable when several tags sit on HEAD, and
 /// --count=1 keeps the output one line however many there are. The scan
@@ -112,6 +113,7 @@ fn exact_tag(start: &Path) -> Option<String> {
             "--format=%(refname:strip=2)",
             "refs/tags",
         ])
+        .env_remove("GIT_DIR")
         .output()
         .ok()?;
     if !output.status.success() {
