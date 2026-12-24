@@ -4,7 +4,6 @@
 //! drops the git span, an unreadable cwd falls back to "?". A prompt that
 //! prints errors at every keystroke is broken software.
 
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::cli::{Cli, Command};
@@ -35,24 +34,16 @@ fn prompt(shell: Option<Shell>) -> String {
         .ok()
         .filter(|user| !user.is_empty())
         .unwrap_or_else(|| "?".to_string());
-    let hostname = hostname(std::env::var_os("HOSTNAME"), hostname::get().ok());
+    let hostname = hostname::get()
+        .ok()
+        .and_then(|hostname| hostname.into_string().ok())
+        .filter(|hostname| !hostname.is_empty())
+        .unwrap_or_else(|| "?".to_string());
     let display = match &cwd {
         Some(cwd) => path::display(&cwd.logical, home.as_deref()),
         None => "?".to_string(),
     };
     render(&user, &hostname, &display, git.as_ref(), shell, color)
-}
-
-/// The environment wins. An exported HOSTNAME is the name the shell was given,
-/// which is the one the user recognizes when the system name differs, as it
-/// does inside a container. "?" when neither answers.
-fn hostname(environment: Option<OsString>, system: Option<OsString>) -> String {
-    [environment, system]
-        .into_iter()
-        .flatten()
-        .filter_map(|hostname| hostname.into_string().ok())
-        .find(|hostname| !hostname.is_empty())
-        .unwrap_or_else(|| "?".to_string())
 }
 
 /// Assembles the line from parts already resolved. Taking every input as an
@@ -121,23 +112,6 @@ mod tests {
             render("user", "host", "~/docs", None, None, false),
             "user@host ~/docs "
         );
-    }
-
-    #[test]
-    fn hostname_prefers_the_environment() {
-        assert_eq!(
-            hostname(
-                Some(OsString::from("shell")),
-                Some(OsString::from("system"))
-            ),
-            "shell"
-        );
-    }
-
-    #[test]
-    fn hostname_falls_back_to_the_system() {
-        assert_eq!(hostname(None, Some(OsString::from("system"))), "system");
-        assert_eq!(hostname(None, None), "?");
     }
 
     #[test]

@@ -108,7 +108,6 @@ impl TempTree {
             .current_dir(self.root.path().join(rel))
             .env("HOME", self.root.path())
             .env("USER", "user")
-            .env("HOSTNAME", "host")
             .env_remove("PWD")
             .env_remove("NO_COLOR");
         cmd
@@ -134,7 +133,8 @@ fn stdout(output: &Output) -> String {
 }
 
 /// The escape-free text of a prompt line, so a test asserts on what the user
-/// reads rather than on a wall of escapes.
+/// reads rather than on a wall of escapes. The machine's own name becomes
+/// "host", so the tests expect the same text everywhere.
 ///
 /// Drops ANSI up to its terminating m, plus the bash ignore bytes. It does
 /// not undo zsh's %% doubling or strip %{ %}, so zsh output is checked for
@@ -151,7 +151,8 @@ fn plain(prompt: &str) -> String {
             _ => out.push(c),
         }
     }
-    out
+    let hostname = hostname::get().unwrap().into_string().unwrap();
+    out.replace(&format!("@{hostname} "), "@host ")
 }
 
 #[test]
@@ -386,7 +387,7 @@ fn no_color_strips_every_escape() {
         .unwrap();
 
     let prompt = stdout(&output);
-    assert_eq!(prompt, "user@host ~/proj (main) ");
+    assert_eq!(plain(&prompt), "user@host ~/proj (main) ");
     assert!(!prompt.contains('\x1b'));
 }
 
@@ -457,7 +458,6 @@ fn a_deleted_directory_shows_a_question_mark() {
         .arg(env!("CARGO_BIN_EXE_youarehere"))
         .current_dir(tree.root.path())
         .env("USER", "user")
-        .env("HOSTNAME", "host")
         .output()
         .unwrap();
 
@@ -502,22 +502,19 @@ fn a_missing_user_uses_a_question_mark() {
     assert_eq!(plain(&stdout(&output)), "?@host ~/proj (main) ");
 }
 
+// mise and direnv export HOSTNAME when a project's .env sets it for its server.
 #[test]
-fn a_missing_hostname_uses_the_system_hostname() {
-    let tree = TempTree::new("missing-hostname");
+fn an_exported_hostname_is_ignored() {
+    let tree = TempTree::new("exported-hostname");
     tree.repo("proj");
 
     let output = tree
         .cmd("proj", &["prompt"])
-        .env_remove("HOSTNAME")
+        .env("HOSTNAME", "0.0.0.0")
         .output()
         .unwrap();
 
-    let hostname = hostname::get().unwrap().to_string_lossy().into_owned();
-    assert_eq!(
-        plain(&stdout(&output)),
-        format!("user@{hostname} ~/proj (main) ")
-    );
+    assert_eq!(plain(&stdout(&output)), "user@host ~/proj (main) ");
 }
 
 // Only the shell itself can tell whether its snippet works. The cd comes after
@@ -555,12 +552,11 @@ fn each_snippet_draws_the_prompt_in_its_shell() {
             .env("PATH", &path)
             .env("HOME", tree.root.path())
             .env("USER", "stale")
-            .env("HOSTNAME", "host")
             .env("NO_COLOR", "1")
             .output()
             .expect(shell);
 
-        assert_eq!(stdout(&output), expected, "{shell}");
+        assert_eq!(plain(&stdout(&output)), expected, "{shell}");
     }
 }
 

@@ -58,10 +58,9 @@ run_case() {
     local result="$fixtures/$name.json"
     local command
     # hyperfine hands this string to bash, so every path goes through %q.
-    # HOME is the fixture root, so the prompt takes the tilde branch. HOSTNAME
-    # is unset to time the system lookup, the slower of the two. NO_COLOR
-    # keeps the work fixed regardless of the caller's environment.
-    printf -v command 'cd %q && env -u HOSTNAME HOME=%q USER=bench NO_COLOR=1 %q prompt' \
+    # HOME is the fixture root, so the prompt takes the tilde branch.
+    # NO_COLOR keeps the work fixed regardless of the caller's environment.
+    printf -v command 'cd %q && HOME=%q USER=bench NO_COLOR=1 %q prompt' \
         "$path" "$fixtures" "$project/target/release/youarehere"
 
     # The warmup runs are unmeasured, and load the binary and the refs into
