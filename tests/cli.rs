@@ -435,6 +435,40 @@ fn pwd_wins_when_it_names_the_current_directory() {
     assert_eq!(plain(&stdout(&output)), "user@host ~/link ");
 }
 
+// A program that changes directory without updating PWD leaves it stale.
+#[test]
+fn a_stale_pwd_is_ignored() {
+    let tree = TempTree::new("stale-pwd");
+    std::fs::create_dir_all(tree.root.path().join("here")).unwrap();
+    std::fs::create_dir_all(tree.root.path().join("there")).unwrap();
+
+    let output = tree
+        .cmd("here", &["prompt"])
+        .env("PWD", tree.root.path().join("there"))
+        .output()
+        .unwrap();
+
+    assert_eq!(plain(&stdout(&output)), "user@host ~/here ");
+}
+
+// As when a worktree is removed with a shell still open in it.
+#[test]
+fn a_deleted_directory_shows_a_question_mark() {
+    let tree = TempTree::new("deleted");
+
+    let output = Command::new("sh")
+        .arg("-c")
+        .arg(r#"mkdir gone && cd gone && rmdir ../gone && exec "$0" prompt"#)
+        .arg(env!("CARGO_BIN_EXE_youarehere"))
+        .current_dir(tree.root.path())
+        .env("USER", "user")
+        .env("HOSTNAME", "host")
+        .output()
+        .unwrap();
+
+    assert_eq!(plain(&stdout(&output)), "user@host ? ");
+}
+
 // The other half of the split: the display follows the link, discovery does
 // not. Walking up from ~/link would leave the repository entirely and lose
 // the branch.
