@@ -32,6 +32,8 @@
             pkgs.cargo-llvm-cov
             pkgs.prek
             pkgs.git
+            pkgs.zsh
+            pkgs.fish
             pkgs.hyperfine
             pkgs.jq
           ];
@@ -49,7 +51,11 @@
           version = cargoToml.version;
           src = self;
           cargoLock.lockFile = ./Cargo.lock;
-          nativeCheckInputs = [ pkgs.git ];
+          nativeCheckInputs = [
+            pkgs.git
+            pkgs.zsh
+            pkgs.fish
+          ];
           meta = {
             description = cargoToml.description;
             license = pkgs.lib.licenses.gpl3Plus;

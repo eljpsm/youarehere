@@ -34,6 +34,10 @@ eval "$(youarehere init zsh)"
 youarehere init fish | source
 ```
 
+The zsh snippet turns on `prompt_subst`, so `$(...)` in your own `RPROMPT` or in
+text passed to `print -P` runs. Remove a theme such as `prompt adam1`, which
+redraws its own prompt over this one.
+
 The prompt is one line:
 
 ```text

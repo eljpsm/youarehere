@@ -21,7 +21,7 @@ pub enum Command {
         #[arg(value_enum)]
         shell: Shell,
     },
-    /// Print one prompt line. Called by the shell hook.
+    /// Print one prompt line. Called by the init snippet.
     Prompt {
         /// Escape colors for this shell. Omitted means raw ANSI.
         #[arg(long, value_enum)]
