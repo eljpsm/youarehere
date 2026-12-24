@@ -44,7 +44,8 @@ The prompt is one line:
 eljpsm@laptop ~/src/github/eljpsm/youarehere (main v0.1.0)
 ```
 
-Git is optional. Without it, exact tags are omitted and branches still show.
+Git is optional. Without it, exact tags are omitted. Branches still show, except
+in a reftable repository.
 
 ## Development
 

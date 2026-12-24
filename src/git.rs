@@ -1,7 +1,8 @@
 //! Reads enough repository state to name HEAD without starting git.
 //!
-//! Exact tags use git when it is available. Anything unreadable or malformed
-//! degrades to less information so the prompt always renders.
+//! Exact tags and reftable repositories use git when it is available. Anything
+//! unreadable or malformed degrades to less information so the prompt always
+//! renders.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,8 +36,13 @@ pub fn info(start: &Path) -> Option<GitInfo> {
     let git_dir = discover(start)?;
     let head = fs::read_to_string(git_dir.join("HEAD")).ok()?;
     let head = head.trim();
-    let head = match head.strip_prefix("ref:") {
-        Some(target) => Head::Branch(branch_name(target.trim())?),
+    let head = match head.strip_prefix("ref:").map(str::trim) {
+        // The placeholder git leaves here when HEAD lives in a reftable.
+        Some("refs/heads/.invalid") => match git(start, &["branch", "--show-current"]) {
+            Some(branch) => Head::Branch(branch),
+            None => Head::Detached(git(start, &["rev-parse", "HEAD"])?),
+        },
+        Some(target) => Head::Branch(branch_name(target)?),
         None if is_sha(head) => Head::Detached(head.to_string()),
         None => return None,
     };
@@ -48,11 +54,12 @@ pub fn info(start: &Path) -> Option<GitInfo> {
 
 /// The git directory owning `start`, found by walking up to the filesystem
 /// root. No ceiling and no filesystem check, unlike git itself: the prompt
-/// crossing a mount point is cheaper than the syscalls to notice it.
+/// crossing a mount point is cheaper than the syscalls to notice it. Like
+/// git, it passes over a .git directory without a HEAD.
 fn discover(start: &Path) -> Option<PathBuf> {
     for dir in start.ancestors() {
         let dot_git = dir.join(".git");
-        if dot_git.is_dir() {
+        if dot_git.join("HEAD").is_file() {
             return Some(dot_git);
         }
         if dot_git.is_file() {
@@ -90,21 +97,18 @@ fn branch_name(target: &str) -> Option<String> {
 
 /// The first exact tag in refname order. No git means no tag.
 ///
-/// This is the one place that shells out. Tags can be loose files or packed,
-/// and a worktree shares the main repository's refs, so reading them here
-/// would mean reimplementing git's ref store. `-C start` lets git rediscover
-/// the repository and handle all of it. An inherited GIT_DIR would send it to
-/// another one.
+/// Tags can be loose files or packed, and a worktree shares the main
+/// repository's refs, so reading them here would mean reimplementing git's
+/// ref store.
 ///
 /// --sort makes the answer stable when several tags sit on HEAD, and
 /// --count=1 keeps the output one line however many there are. The scan
 /// stays inside git, which is why ten thousand tags still land inside the
 /// bench limit.
 fn exact_tag(start: &Path) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(start)
-        .args([
+    git(
+        start,
+        &[
             "for-each-ref",
             "--count=1",
             "--sort=refname",
@@ -112,7 +116,18 @@ fn exact_tag(start: &Path) -> Option<String> {
             "HEAD",
             "--format=%(refname:strip=2)",
             "refs/tags",
-        ])
+        ],
+    )
+}
+
+/// The first line git prints. None when git is missing, fails, or prints
+/// nothing. `-C start` lets git rediscover the repository. An inherited
+/// GIT_DIR would send it to another one.
+fn git(start: &Path, args: &[&str]) -> Option<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(start)
+        .args(args)
         .env_remove("GIT_DIR")
         .output()
         .ok()?;
@@ -126,9 +141,9 @@ fn exact_tag(start: &Path) -> Option<String> {
         .map(String::from)
 }
 
-/// Detached HEAD supports 40-character SHA-1 object IDs only.
+/// 40 characters for SHA-1, 64 for SHA-256.
 fn is_sha(s: &str) -> bool {
-    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
@@ -186,6 +201,14 @@ mod tests {
     }
 
     #[test]
+    fn a_git_directory_without_a_head_is_passed_over() {
+        let dir = basic_repo();
+        let sub = dir.path().join("sub");
+        fs::create_dir_all(sub.join(".git")).unwrap();
+        assert_eq!(branch(&info(&sub).unwrap()), Some("main"));
+    }
+
+    #[test]
     fn a_branch_name_keeps_its_slashes() {
         let dir = TempDir::new().unwrap();
         write(dir.path(), ".git/HEAD", "ref: refs/heads/feat/x\n");
@@ -214,12 +237,11 @@ mod tests {
 
     #[test]
     fn a_detached_head_keeps_the_full_sha() {
-        let dir = TempDir::new().unwrap();
-        write(dir.path(), ".git/HEAD", &format!("{SHA}\n"));
-        assert_eq!(
-            info(dir.path()).unwrap().head,
-            Head::Detached(SHA.to_string())
-        );
+        for sha in [SHA.to_string(), "1".repeat(64)] {
+            let dir = TempDir::new().unwrap();
+            write(dir.path(), ".git/HEAD", &format!("{sha}\n"));
+            assert_eq!(info(dir.path()).unwrap().head, Head::Detached(sha));
+        }
     }
 
     // Dropping the whole git span beats printing a line of noise.

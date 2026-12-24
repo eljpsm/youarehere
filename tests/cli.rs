@@ -250,6 +250,32 @@ fn a_linked_worktree_finds_branch_and_packed_tag() {
     assert_eq!(plain(&tree.prompt("wt")), "user@host ~/wt (feat v1) ");
 }
 
+// In a reftable repository .git/HEAD is a placeholder, so git has to answer.
+#[test]
+fn a_reftable_repository_shows_its_branch_and_detached_head() {
+    let tree = TempTree::new("reftable");
+    tree.real_repo("proj");
+    tree.git_ok("proj", &["refs", "migrate", "--ref-format=reftable"]);
+
+    assert_eq!(plain(&tree.prompt("proj")), "user@host ~/proj (main) ");
+
+    tree.git_ok("proj", &["checkout", "--quiet", "--detach"]);
+    let head = stdout(&tree.git_ok("proj", &["rev-parse", "HEAD"]));
+
+    assert_eq!(
+        plain(&tree.prompt("proj")),
+        format!("user@host ~/proj ({}) ", &head[..7])
+    );
+
+    let output = tree
+        .cmd("proj", &["prompt"])
+        .env("PATH", "")
+        .output()
+        .unwrap();
+
+    assert_eq!(plain(&stdout(&output)), "user@host ~/proj ");
+}
+
 // Tagged in reverse order, so passing by accident is unlikely: the answer
 // is the sort, not the order the refs were written.
 #[test]
