@@ -7,10 +7,10 @@ A tiny [starship](https://github.com/starship/starship).
 
 ```bash
 # Straight from GitHub:
-cargo install --git https://github.com/eljpsm/youarehere
+cargo install --locked --git https://github.com/eljpsm/youarehere
 
 # With Nix:
-nix run github:eljpsm/youarehere
+nix profile add github:eljpsm/youarehere
 
 # From a clone (installs to ~/.cargo/bin):
 make install
